@@ -1,0 +1,9 @@
+{
+  "admin_ip": "10.10.10.1",
+  "equipes": [
+    {"nom": "Équipe A", "ip": "10.10.10.10"},
+    {"nom": "Équipe B", "ip": "10.10.10.20"}
+  ],
+  "intervalle_dispo": 15,
+  "port_web": 8080
+}

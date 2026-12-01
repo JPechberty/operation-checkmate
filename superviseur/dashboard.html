@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statut des services — Opération Dossier Classé</title>
+<style>
+:root{--bg:#0f1420;--card:#171e2e;--line:#2a3550;--txt:#e7ecf5;--mut:#8b97b3;--good:#3ec38a;--crit:#f06464;--acc:#5b8def}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{display:flex;align-items:center;gap:12px;padding:18px 24px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;font-weight:600}
+header .sub{color:var(--mut)}
+.toggle{cursor:pointer;background:#0d1322;color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:5px 11px;font:inherit;font-size:12px}
+.toggle:hover{border-color:var(--acc);color:var(--acc)}
+.demobadge{display:none;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;color:#f0b53f;border:1px solid #f0b53f}
+header .maj{color:var(--mut);font-size:12px;margin-left:auto;font-family:ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;padding:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.card h2{margin:0 0 2px;font-size:17px}
+.ip{color:var(--mut);font-size:12px;font-family:ui-monospace,monospace}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 2px}
+.badge{padding:4px 12px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid var(--line);color:var(--mut)}
+.badge.up{color:var(--good);border-color:var(--good)}
+.badge.down{color:var(--crit);border-color:var(--crit)}
+.up-pct{margin-left:auto;font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Statut des services <span class="sub">· Opération Dossier Classé</span></h1>
+  <button class="toggle" id="toggle">Mode démo</button>
+  <span class="demobadge" id="demobadge">DÉMO</span>
+  <span class="maj" id="maj">—</span>
+</header>
+<div class="grid" id="grid"></div>
+<script>
+const $ = (s, p = document) => p.querySelector(s);
+const esc = t => { const d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; };
+const heure = iso => { try { return new Date(iso).toLocaleTimeString('fr-FR'); } catch (e) { return iso; } };
+const nowIso = () => new Date().toISOString();
+
+function badge(ok, label) {
+  const c = ok === true ? 'up' : ok === false ? 'down' : '';
+  const m = ok === true ? '✓' : ok === false ? '✕' : '?';
+  return `<span class="badge ${c}">${label} ${m}</span>`;
+}
+
+function carte(e) {
+  const up = e.uptime_pct == null ? '—' : e.uptime_pct + ' %';
+  return `<div class="card">
+    <h2>${esc(e.nom)}</h2><div class="ip">${esc(e.ip)}</div>
+    <div class="row">${badge(e.ssh_ok, 'SSH')}${badge(e.smb_ok, 'Samba')}<span class="up-pct">dispo ${up}</span></div>
+  </div>`;
+}
+
+// ---- Mode démo : données simulées, aucune connexion requise ----
+let DEMO = new URLSearchParams(location.search).has('demo');
+let autoDemo = false;
+const demo = { equipes: [
+  { nom: 'Équipe A', ip: '10.10.10.10', ssh: true, smb: true, ok: 40, ko: 1 },
+  { nom: 'Équipe B', ip: '10.10.10.20', ssh: true, smb: true, ok: 33, ko: 7 },
+] };
+function demoState() {
+  demo.equipes.forEach((e, i) => {
+    if (Math.random() < (i === 1 ? 0.12 : 0.03)) { e.ko++; e.smb = Math.random() < 0.5; e.ssh = Math.random() < 0.6; }
+    else { e.ok++; e.ssh = true; e.smb = true; }
+  });
+  return { generated_at: nowIso(), equipes: demo.equipes.map(e => ({
+    nom: e.nom, ip: e.ip, ssh_ok: e.ssh, smb_ok: e.smb,
+    uptime_pct: Math.round(1000 * e.ok / (e.ok + e.ko)) / 10,
+  })) };
+}
+function setDemoUI() {
+  $('#toggle').textContent = DEMO ? 'Passer en live' : 'Mode démo';
+  $('#demobadge').style.display = DEMO ? '' : 'none';
+}
+
+async function tick() {
+  let data;
+  if (DEMO) { data = demoState(); }
+  else {
+    try { data = await (await fetch('/api/state', { cache: 'no-store' })).json(); }
+    catch (e) {
+      if (location.protocol === 'file:' && !autoDemo) { autoDemo = true; DEMO = true; setDemoUI(); return tick(); }
+      $('#maj').textContent = 'sonde hors ligne'; return;
+    }
+  }
+  $('#maj').textContent = (DEMO ? 'démo · ' : 'maj ') + heure(data.generated_at);
+  $('#grid').innerHTML = data.equipes.map(carte).join('');
+}
+$('#toggle').addEventListener('click', () => { DEMO = !DEMO; autoDemo = false; setDemoUI(); tick(); });
+setDemoUI();
+tick();
+setInterval(tick, 3000);
+</script>
+</body>
+</html>
